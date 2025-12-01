@@ -1,0 +1,46 @@
+import { PRData } from '../github/types.js';
+
+export interface ReviewState {
+  prUrl: string;
+  prData?: PRData;
+  analysis?: CodeAnalysis;
+  review?: ReviewComments;
+  summary?: string;
+}
+
+export interface Issue {
+  severity: 'critical' | 'warning' | 'suggestion' | 'info';
+  category: string;
+  file?: string;
+  line?: number;
+  message: string;
+  suggestion?: string;
+}
+
+export interface CodeAnalysis {
+  securityIssues: Issue[];
+  performanceIssues: Issue[];
+  styleIssues: Issue[];
+  logicIssues: Issue[];
+  complexity: 'low' | 'medium' | 'high';
+  overallScore: number; // 0-100
+}
+
+export interface ReviewComments {
+  approved: boolean;
+  criticalIssues: Issue[];
+  warnings: Issue[];
+  suggestions: Issue[];
+  positives: string[];
+  overallFeedback: string;
+}
+
+export interface ReviewResult {
+  url: string;
+  title: string;
+  summary: string;
+  approved: boolean;
+  issuesCount: number;
+  filesChanged: number;
+  keyFindings: Issue[];
+}
