@@ -1,21 +1,26 @@
-import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { ChatOpenAI } from '@langchain/openai';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
-import { SystemMessage, HumanMessage, AIMessage, BaseMessage } from '@langchain/core/messages';
-import { config } from '../config.js';
-import { IPRContext } from '../db/models/Context.js';
-import { logger } from '../utils/logger.js';
-import { reviewPR } from './graph.js';
+import { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { ChatOpenAI } from "@langchain/openai";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+import {
+  SystemMessage,
+  HumanMessage,
+  AIMessage,
+  BaseMessage,
+} from "@langchain/core/messages";
+import { config } from "../config.js";
+import { IPRContext } from "../db/models/Context.js";
+import { logger } from "../utils/logger.js";
+import { reviewPR } from "./graph.js";
 
 export async function handleChat(
   context: IPRContext,
   userMessage: string
 ): Promise<{ response: string; updatedContext: IPRContext; verdict?: string }> {
-  logger.info('Handling chat interaction', { threadId: context.threadId });
-  
+  logger.info("Handling chat interaction", { threadId: context.threadId });
+
   // Initialize LLM
   let llm: BaseChatModel;
-  if (config.llmProvider === 'google') {
+  if (config.llmProvider === "google") {
     llm = new ChatGoogleGenerativeAI({
       model: config.llmModel,
       temperature: config.llmTemperature,
@@ -30,43 +35,44 @@ export async function handleChat(
   }
 
   // Determine intent (Simple heuristic for now, can be improved with an agent)
-  const isReReviewRequest = userMessage.toLowerCase().includes('update') || 
-                            userMessage.toLowerCase().includes('check again') ||
-                            userMessage.toLowerCase().includes('re-review');
+  const isReReviewRequest =
+    userMessage.toLowerCase().includes("update") ||
+    userMessage.toLowerCase().includes("check again") ||
+    userMessage.toLowerCase().includes("re-review");
 
   if (isReReviewRequest) {
-    logger.info('Detected re-review request');
+    logger.info("Detected re-review request");
     // Trigger re-review
     const result = await reviewPR(context.prUrl);
-    
+
     // Update context with new analysis
     context.analysis = result.analysis;
     context.prData = result.prData;
     context.history.push({
-      role: 'user',
+      role: "user",
       content: userMessage,
       timestamp: new Date(),
     });
 
     // Format verdict
     const verdictEmojis: Record<string, string> = {
-      approved: '✅',
-      rejected: '❌',
-      changes_needed: '✏️',
-      concern: '🤔',
+      approved: "✅",
+      rejected: "❌",
+      changes_needed: "✏️",
+      concern: "🤔",
     };
-    const emoji = verdictEmojis[result.verdict] || '❓';
-    const verdictText = `**Verdict:** ${emoji} ${result.verdict.replace('_', ' ').toUpperCase()}`;
+    const emoji = verdictEmojis[result.verdict] || "❓";
+    const verdictText = `**Verdict:** ${emoji} ${result.verdict.replace("_", " ").toUpperCase()}`;
 
     const responseText = `I've re-reviewed the changes.\n\n${verdictText}\n\n${result.summary}`;
 
     context.history.push({
-      role: 'assistant',
+      role: "assistant",
       content: responseText,
       timestamp: new Date(),
     });
     context.lastUpdated = new Date();
-    
+
     return {
       response: responseText,
       updatedContext: context,
@@ -97,10 +103,10 @@ export async function handleChat(
   ];
 
   // Add history
-  context.history.forEach(msg => {
-    if (msg.role === 'user') {
+  context.history.forEach((msg) => {
+    if (msg.role === "user") {
       messages.push(new HumanMessage(msg.content));
-    } else if (msg.role === 'assistant') {
+    } else if (msg.role === "assistant") {
       messages.push(new AIMessage(msg.content));
     }
   });
@@ -109,35 +115,42 @@ export async function handleChat(
   messages.push(new HumanMessage(userMessage));
 
   const response = await llm.invoke(messages);
-  const responseContent = typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
+  const responseContent =
+    typeof response.content === "string"
+      ? response.content
+      : JSON.stringify(response.content);
 
   // Update history
   context.history.push({
-    role: 'user',
+    role: "user",
     content: userMessage,
     timestamp: new Date(),
   });
   context.history.push({
-    role: 'assistant',
+    role: "assistant",
     content: responseContent,
     timestamp: new Date(),
   });
   context.lastUpdated = new Date();
+  context.markModified("lastUpdated");
 
   // Extract verdict from response if present
   let verdict: string | undefined;
-  const verdictMatch = responseContent.match(/Verdict:\s*.*?(APPROVED|REJECTED|CHANGES NEEDED|CONCERN|LOOKS GOOD)/i);
+  const verdictMatch = responseContent.match(
+    /Verdict:\s*.*?(APPROVED|REJECTED|CHANGES NEEDED|CONCERN|LOOKS GOOD)/i
+  );
   if (verdictMatch) {
     const rawVerdict = verdictMatch[1].toUpperCase();
-    if (rawVerdict.includes('APPROVED') || rawVerdict.includes('LOOKS GOOD')) verdict = 'approved';
-    else if (rawVerdict.includes('REJECTED')) verdict = 'rejected';
-    else if (rawVerdict.includes('CHANGES')) verdict = 'changes_needed';
-    else if (rawVerdict.includes('CONCERN')) verdict = 'concern';
+    if (rawVerdict.includes("APPROVED") || rawVerdict.includes("LOOKS GOOD"))
+      verdict = "approved";
+    else if (rawVerdict.includes("REJECTED")) verdict = "rejected";
+    else if (rawVerdict.includes("CHANGES")) verdict = "changes_needed";
+    else if (rawVerdict.includes("CONCERN")) verdict = "concern";
   }
 
   return {
     response: responseContent,
     updatedContext: context,
-    verdict
+    verdict,
   };
 }
