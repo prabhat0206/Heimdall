@@ -113,6 +113,8 @@ export async function reviewPR(prUrl: string): Promise<ReviewResult> {
     issuesCount: allIssues.length,
     filesChanged: result.prData.changedFiles,
     keyFindings,
+    analysis: result.analysis!,
+    prData: result.prData!,
   };
 
   logger.info('PR review workflow complete', {

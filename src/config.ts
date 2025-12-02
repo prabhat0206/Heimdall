@@ -16,6 +16,7 @@ const configSchema = z.object({
   llmTemperature: z.number().min(0).max(2).default(0.4),
   targetOrganization: z.string().optional(),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  mongoUri: z.string().optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;
@@ -35,6 +36,7 @@ function loadConfig(): Config {
       llmTemperature: process.env.LLM_TEMPERATURE ? parseFloat(process.env.LLM_TEMPERATURE) : undefined,
       targetOrganization: process.env.TARGET_ORGANIZATION,
       logLevel: process.env.LOG_LEVEL,
+      mongoUri: process.env.MONGODB_URI,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {

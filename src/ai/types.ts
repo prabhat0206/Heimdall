@@ -43,4 +43,6 @@ export interface ReviewResult {
   issuesCount: number;
   filesChanged: number;
   keyFindings: Issue[];
+  analysis: CodeAnalysis;
+  prData: PRData;
 }

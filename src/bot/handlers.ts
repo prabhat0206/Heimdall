@@ -3,6 +3,9 @@ import { config } from '../config.js';
 import { extractPRUrl, parsePRUrl, isTargetOrganization } from '../github/parser.js';
 import { reviewPR } from '../ai/graph.js';
 import { logger } from '../utils/logger.js';
+import { PRContext } from '../db/models/Context.js';
+import { handleChat } from '../ai/chat.js';
+import { splitMessage } from '../utils/discord.js';
 
 export async function handleMessage(message: Message) {
   // Ignore bots
@@ -23,9 +26,26 @@ export async function handleMessage(message: Message) {
     return;
   }
 
+  // Check if this is a reply to a previous review
+  if (message.reference?.messageId) {
+    const context = await PRContext.findOne({ threadId: message.reference.messageId });
+    if (context) {
+      await handleChatInteraction(message, context);
+      return;
+    }
+    // If no context found, fall through to check for new PR URL
+  }
+
   // Extract PR URL
   const prUrl = extractPRUrl(message.content);
   if (!prUrl) {
+    // If it's a reply but no context found, and no URL, maybe user is just chatting?
+    // For now, only respond if it looks like a PR request or valid reply context.
+    if (message.reference?.messageId) {
+       await message.reply('I lost the context for this thread. Please start a new review.');
+       return;
+    }
+
     await message.reply('Please provide a valid GitHub PR URL.');
     return;
   }
@@ -86,29 +106,7 @@ ${findingsText}`;
     // Split message if too long (Discord limit is 2000 chars)
     const DISCORD_LIMIT = 2000;
     if (summary.length > DISCORD_LIMIT) {
-        const chunks: string[] = [];
-        let currentChunk = '';
-
-        const lines = summary.split('\n');
-        for (const line of lines) {
-            if ((currentChunk + line + '\n').length > DISCORD_LIMIT) {
-                if (currentChunk) {
-                    chunks.push(currentChunk);
-                    currentChunk = '';
-                }
-                // If a single line is too long, force split it
-                if (line.length > DISCORD_LIMIT) {
-                    const parts = line.match(new RegExp(`[\\s\\S]{1,${DISCORD_LIMIT}}`, 'g')) || [];
-                    chunks.push(...parts);
-                } else {
-                    currentChunk += line + '\n';
-                }
-            } else {
-                currentChunk += line + '\n';
-            }
-        }
-        if (currentChunk) chunks.push(currentChunk);
-
+        const chunks = splitMessage(summary, DISCORD_LIMIT);
         for (let i = 0; i < chunks.length; i++) {
             if (i === 0) {
                 await statusMsg.edit(chunks[i]);
@@ -124,8 +122,64 @@ ${findingsText}`;
         await statusMsg.edit(summary);
     }
 
+    // Save Context
+    if (config.mongoUri) {
+      try {
+        await PRContext.create({
+          prUrl,
+          threadId: statusMsg.id,
+          history: [{
+            role: 'assistant',
+            content: summary,
+            timestamp: new Date()
+          }],
+          analysis: result.analysis,
+          prData: result.prData,
+        });
+        logger.info('Saved PR context to MongoDB', { threadId: statusMsg.id });
+      } catch (err) {
+        logger.error('Failed to save PR context', err);
+      }
+    }
+
   } catch (error) {
     logger.error('Error processing PR review', error);
     await statusMsg.edit(`❌ **Error:** Failed to review PR. ${error instanceof Error ? error.message : 'Unknown error'}`);
+  }
+}
+
+async function handleChatInteraction(message: Message, context: any) {
+  const statusMsg = await message.reply('Thinking...');
+  
+  try {
+    // Remove bot mention from content
+    const userMessage = message.content.replace(/<@!?[0-9]+>/g, '').trim();
+    
+    const { response, updatedContext } = await handleChat(context, userMessage);
+    
+    // Save updated context
+    await updatedContext.save();
+    
+    // Send response
+    if (response.length > 2000) {
+       const chunks = splitMessage(response, 2000);
+       for (let i = 0; i < chunks.length; i++) {
+         const chunk = chunks[i];
+         if (i === 0) await statusMsg.edit(chunk);
+         else {
+            if (message.channel instanceof TextChannel) {
+                await message.channel.send(chunk);
+            } else {
+                await message.reply(chunk);
+            }
+         }
+       }
+    } else {
+      await statusMsg.edit(response);
+    }
+    
+  } catch (error) {
+    logger.error('Error handling chat', error);
+    await statusMsg.edit('Sorry, I encountered an error while processing your request.');
   }
 }

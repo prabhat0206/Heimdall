@@ -1,8 +1,10 @@
 import { startBot } from './bot/index.js';
 import { logger } from './utils/logger.js';
+import { connectDB } from './db/index.js';
 
 async function main() {
   logger.info('Starting GuardPR...');
+  await connectDB();
   await startBot();
 }
 
