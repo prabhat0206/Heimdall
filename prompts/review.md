@@ -16,9 +16,11 @@ Based on the code analysis, generate a constructive code review.
 
 Generate a comprehensive code review that includes:
 
-1. **Approval Status**: Determine if this PR should be approved or if changes are requested
-   - Approve if: no critical issues, minor warnings only
-   - Request changes if: critical issues or multiple important warnings
+1. **Verdict**: Choose one of the following:
+   - `approved`: PR is good to go. No critical issues, minor warnings only.
+   - `rejected`: PR has fundamental flaws, security risks, or major logic errors.
+   - `changes_needed`: PR needs fixes for critical issues or important warnings.
+   - `concern`: PR has ambiguous items requiring clarification or non-blocking concerns.
 
 2. **Critical Issues**: Must be fixed before merging
 
@@ -36,7 +38,7 @@ Respond with a valid JSON object (no markdown, just JSON):
 
 ```json
 {
-  "approved": false,
+  "verdict": "changes_needed",
   "criticalIssues": [
     {
       "severity": "critical",

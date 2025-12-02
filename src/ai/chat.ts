@@ -10,9 +10,9 @@ import { reviewPR } from './graph.js';
 export async function handleChat(
   context: IPRContext,
   userMessage: string
-): Promise<{ response: string; updatedContext: IPRContext }> {
+): Promise<{ response: string; updatedContext: IPRContext; verdict?: string }> {
   logger.info('Handling chat interaction', { threadId: context.threadId });
-
+  
   // Initialize LLM
   let llm: BaseChatModel;
   if (config.llmProvider === 'google') {
@@ -47,16 +47,30 @@ export async function handleChat(
       content: userMessage,
       timestamp: new Date(),
     });
+
+    // Format verdict
+    const verdictEmojis: Record<string, string> = {
+      approved: '✅',
+      rejected: '❌',
+      changes_needed: '✏️',
+      concern: '🤔',
+    };
+    const emoji = verdictEmojis[result.verdict] || '❓';
+    const verdictText = `**Verdict:** ${emoji} ${result.verdict.replace('_', ' ').toUpperCase()}`;
+
+    const responseText = `I've re-reviewed the changes.\n\n${verdictText}\n\n${result.summary}`;
+
     context.history.push({
       role: 'assistant',
-      content: `I've re-reviewed the PR. Here is the updated summary:\n\n${result.summary}`,
+      content: responseText,
       timestamp: new Date(),
     });
     context.lastUpdated = new Date();
     
     return {
-      response: `I've re-reviewed the changes. \n\n${result.summary}`,
-      updatedContext: context
+      response: responseText,
+      updatedContext: context,
+      verdict: result.verdict,
     };
   }
 
@@ -71,7 +85,15 @@ export async function handleChat(
     Previous Analysis Summary:
     ${JSON.stringify(context.analysis, null, 2)}
     
-    Answer the user's questions based on the code analysis and PR context. Be concise and helpful.`),
+    Answer the user's questions based on the code analysis and PR context. Be concise and helpful.
+    
+    If you determine that the PR is now approved based on the user's explanation or changes, you MUST include a verdict line at the top of your response in this exact format:
+    Verdict: APPROVED
+    
+    Other valid verdicts are:
+    Verdict: REJECTED
+    Verdict: CHANGES NEEDED
+    Verdict: CONCERN`),
   ];
 
   // Add history
@@ -102,8 +124,20 @@ export async function handleChat(
   });
   context.lastUpdated = new Date();
 
+  // Extract verdict from response if present
+  let verdict: string | undefined;
+  const verdictMatch = responseContent.match(/Verdict:\s*.*?(APPROVED|REJECTED|CHANGES NEEDED|CONCERN|LOOKS GOOD)/i);
+  if (verdictMatch) {
+    const rawVerdict = verdictMatch[1].toUpperCase();
+    if (rawVerdict.includes('APPROVED') || rawVerdict.includes('LOOKS GOOD')) verdict = 'approved';
+    else if (rawVerdict.includes('REJECTED')) verdict = 'rejected';
+    else if (rawVerdict.includes('CHANGES')) verdict = 'changes_needed';
+    else if (rawVerdict.includes('CONCERN')) verdict = 'concern';
+  }
+
   return {
     response: responseContent,
-    updatedContext: context
+    updatedContext: context,
+    verdict
   };
 }

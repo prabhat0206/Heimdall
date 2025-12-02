@@ -9,6 +9,7 @@ export interface IMessage {
 export interface IPRContext extends Document {
   prUrl: string;
   threadId: string; // Discord message ID of the root review
+  messageIds: string[]; // IDs of all messages in the thread (chunks, replies)
   history: IMessage[];
   analysis: any; // Cached analysis result
   prData: any; // Cached PR data
@@ -24,6 +25,7 @@ const MessageSchema = new Schema({
 const PRContextSchema = new Schema({
   prUrl: { type: String, required: true, index: true },
   threadId: { type: String, required: true, unique: true, index: true },
+  messageIds: { type: [String], index: true, default: [] },
   history: [MessageSchema],
   analysis: { type: Schema.Types.Mixed },
   prData: { type: Schema.Types.Mixed },

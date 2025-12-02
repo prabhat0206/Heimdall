@@ -14,6 +14,10 @@ You are a senior software engineer performing a thorough code review.
 
 **Lines:** +{additions} -{deletions}
 
+## Repository Context
+
+{repositoryContext}
+
 ## Code Changes
 
 {diff}

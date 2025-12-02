@@ -31,7 +31,7 @@ export async function createSummary(llm: BaseChatModel, review: ReviewComments):
 
     const prompt = SUMMARY_PROMPT
       .replace('{review}', JSON.stringify(review, null, 2))
-      .replace('{approved}', review.approved.toString())
+      .replace('{approved}', review.verdict)
       .replace('{issuesCount}', allIssues.length.toString())
       .replace('{issues}', issuesText || 'None');
 
@@ -49,7 +49,13 @@ export async function createSummary(llm: BaseChatModel, review: ReviewComments):
     logger.error('Failed to create summary', error);
 
     // Fallback summary
-    const status = review.approved ? '✅ Approved' : '⚠️ Changes requested';
+    const verdictEmojis = {
+      approved: '✅',
+      rejected: '❌',
+      changes_needed: '✏️',
+      concern: '🤔',
+    };
+    const status = `${verdictEmojis[review.verdict] || '❓'} ${review.verdict.replace('_', ' ').toUpperCase()}`;
     const critical = review.criticalIssues.length;
     const warnings = review.warnings.length;
 

@@ -26,6 +26,7 @@ export async function analyzeCode(llm: BaseChatModel, prData: PRData): Promise<C
       .replace('{filesChanged}', prData.changedFiles.toString())
       .replace('{additions}', prData.additions.toString())
       .replace('{deletions}', prData.deletions.toString())
+      .replace('{repositoryContext}', formatRepoContext(prData.repositoryContext))
       .replace('{diff}', truncateDiff(prData.diff, 6000)); // Limit diff size
 
     const response = await llm.invoke([
@@ -87,4 +88,19 @@ function truncateDiff(diff: string, maxLength: number): string {
 
   const truncated = diff.slice(0, maxLength);
   return truncated + '\n\n... (diff truncated for brevity) ...';
+}
+
+function formatRepoContext(context?: { structure: string; files: { name: string; content: string }[] }): string {
+  if (!context) return 'No repository context available.';
+
+  let output = '### File Structure\n\n' + context.structure + '\n\n';
+  
+  if (context.files.length > 0) {
+    output += '### Key Configuration Files\n\n';
+    for (const file of context.files) {
+      output += `#### ${file.name}\n\`\`\`\n${file.content}\n\`\`\`\n\n`;
+    }
+  }
+  
+  return output;
 }

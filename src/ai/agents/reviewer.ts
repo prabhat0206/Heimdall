@@ -38,7 +38,7 @@ export async function generateReview(
     const review = parseReviewResponse(content);
 
     logger.info('Review generated', {
-      approved: review.approved,
+      verdict: review.verdict,
       critical: review.criticalIssues.length,
       warnings: review.warnings.length,
     });
@@ -59,7 +59,7 @@ function parseReviewResponse(content: string): ReviewComments {
     const parsed = JSON.parse(jsonStr);
 
     return {
-      approved: parsed.approved ?? true,
+      verdict: parsed.verdict || (parsed.approved ? 'approved' : 'changes_needed'),
       criticalIssues: parsed.criticalIssues || [],
       warnings: parsed.warnings || [],
       suggestions: parsed.suggestions || [],
@@ -69,7 +69,7 @@ function parseReviewResponse(content: string): ReviewComments {
   } catch (error) {
     logger.warn('Failed to parse review response, using fallback', error);
     return {
-      approved: true,
+      verdict: 'concern',
       criticalIssues: [],
       warnings: [],
       suggestions: [],

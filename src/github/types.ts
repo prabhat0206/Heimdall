@@ -29,4 +29,13 @@ export interface PRData {
   additions: number;
   deletions: number;
   changedFiles: number;
+  repositoryContext?: RepositoryContext;
+}
+
+export interface RepositoryContext {
+  structure: string; // Tree structure as string
+  files: {
+    name: string;
+    content: string;
+  }[];
 }

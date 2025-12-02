@@ -28,7 +28,13 @@ export async function handleMessage(message: Message) {
 
   // Check if this is a reply to a previous review
   if (message.reference?.messageId) {
-    const context = await PRContext.findOne({ threadId: message.reference.messageId });
+    const context = await PRContext.findOne({
+      $or: [
+        { threadId: message.reference.messageId },
+        { messageIds: message.reference.messageId }
+      ]
+    });
+    
     if (context) {
       await handleChatInteraction(message, context);
       return;
@@ -72,7 +78,38 @@ export async function handleMessage(message: Message) {
     const result = await reviewPR(prUrl);
 
     // Format the response
-    const emoji = result.approved ? '✅' : '⚠️';
+    // Format the response
+    const verdictEmojis = {
+      approved: '✅',
+      rejected: '❌',
+      changes_needed: '✏️',
+      concern: '🤔',
+    };
+    const emoji = verdictEmojis[result.verdict] || '❓';
+    
+    let verdictText = `**Verdict:** ${emoji} ${result.verdict.replace('_', ' ').toUpperCase()}`;
+
+    // Tagging logic for approval
+    if (result.verdict === 'approved' && message.guild) {
+        try {
+            // Try to find the user by username "encoded_programmer"
+            // We use fetch to ensure we get the user even if not cached
+            const members = await message.guild.members.fetch({ query: 'encoded_programmer', limit: 1 });
+            const targetUser = members.first();
+            
+            if (targetUser) {
+                verdictText += `\n\ncc: ${targetUser.toString()}`;
+            } else {
+                 // Fallback to text mention if user not found
+                 verdictText += `\n\ncc: @encoded_programmer`;
+            }
+        } catch (e) {
+            logger.error('Failed to tag user', e);
+            verdictText += `\n\ncc: @encoded_programmer`;
+        }
+    } else if (result.verdict === 'approved') {
+         verdictText += `\n\ncc: @encoded_programmer`;
+    }
 
     // Group issues by severity
     const criticals = result.keyFindings.filter(i => i.severity === 'critical');
@@ -99,23 +136,30 @@ export async function handleMessage(message: Message) {
     if (!findingsText) findingsText = '✅ No major issues found.';
 
     const summary = `### 📝 Summary
+${verdictText}
+
 ${result.summary.trim()}
 
 ${findingsText}`;
 
     // Split message if too long (Discord limit is 2000 chars)
+    // Split message if too long (Discord limit is 2000 chars)
     const DISCORD_LIMIT = 2000;
+    const sentMessageIds: string[] = [statusMsg.id];
+    
     if (summary.length > DISCORD_LIMIT) {
         const chunks = splitMessage(summary, DISCORD_LIMIT);
         for (let i = 0; i < chunks.length; i++) {
             if (i === 0) {
                 await statusMsg.edit(chunks[i]);
             } else {
+                let sentMsg;
                 if (message.channel instanceof TextChannel) {
-                    await message.channel.send(chunks[i]);
+                    sentMsg = await message.channel.send(chunks[i]);
                 } else {
-                    await message.reply(chunks[i]);
+                    sentMsg = await message.reply(chunks[i]);
                 }
+                sentMessageIds.push(sentMsg.id);
             }
         }
     } else {
@@ -128,6 +172,7 @@ ${findingsText}`;
         await PRContext.create({
           prUrl,
           threadId: statusMsg.id,
+          messageIds: sentMessageIds,
           history: [{
             role: 'assistant',
             content: summary,
@@ -155,27 +200,60 @@ async function handleChatInteraction(message: Message, context: any) {
     // Remove bot mention from content
     const userMessage = message.content.replace(/<@!?[0-9]+>/g, '').trim();
     
-    const { response, updatedContext } = await handleChat(context, userMessage);
+    const { response, updatedContext, verdict } = await handleChat(context, userMessage);
     
     // Save updated context
     await updatedContext.save();
+
+    let finalResponse = response;
+    // Tagging logic for re-review approval
+    if (verdict === 'approved' && message.guild) {
+         try {
+            const members = await message.guild.members.fetch({ query: 'encoded_programmer', limit: 1 });
+            const targetUser = members.first();
+            
+            if (targetUser) {
+                finalResponse += `\n\ncc: ${targetUser.toString()}`;
+            } else {
+                 finalResponse += `\n\ncc: @encoded_programmer`;
+            }
+        } catch (e) {
+            logger.error('Failed to tag user in chat', e);
+            finalResponse += `\n\ncc: @encoded_programmer`;
+        }
+    } else if (verdict === 'approved') {
+         finalResponse += `\n\ncc: @encoded_programmer`;
+    }
     
     // Send response
-    if (response.length > 2000) {
-       const chunks = splitMessage(response, 2000);
+    const sentMessageIds: string[] = [];
+    
+    if (finalResponse.length > 2000) {
+       const chunks = splitMessage(finalResponse, 2000);
        for (let i = 0; i < chunks.length; i++) {
          const chunk = chunks[i];
-         if (i === 0) await statusMsg.edit(chunk);
-         else {
+         if (i === 0) {
+            await statusMsg.edit(chunk);
+            sentMessageIds.push(statusMsg.id);
+         } else {
+            let sentMsg;
             if (message.channel instanceof TextChannel) {
-                await message.channel.send(chunk);
+                sentMsg = await message.channel.send(chunk);
             } else {
-                await message.reply(chunk);
+                sentMsg = await message.reply(chunk);
             }
+            sentMessageIds.push(sentMsg.id);
          }
        }
     } else {
       await statusMsg.edit(response);
+      sentMessageIds.push(statusMsg.id);
+    }
+
+    // Update context with new message IDs
+    if (sentMessageIds.length > 0) {
+        context.messageIds.push(...sentMessageIds);
+        await context.save();
     }
     
   } catch (error) {

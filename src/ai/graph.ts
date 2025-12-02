@@ -109,7 +109,7 @@ export async function reviewPR(prUrl: string): Promise<ReviewResult> {
     url: prUrl,
     title: result.prData.title,
     summary: result.summary,
-    approved: result.review.approved,
+    verdict: result.review.verdict,
     issuesCount: allIssues.length,
     filesChanged: result.prData.changedFiles,
     keyFindings,
@@ -118,7 +118,7 @@ export async function reviewPR(prUrl: string): Promise<ReviewResult> {
   };
 
   logger.info('PR review workflow complete', {
-    approved: reviewResult.approved,
+    verdict: reviewResult.verdict,
     issues: reviewResult.issuesCount,
   });
 

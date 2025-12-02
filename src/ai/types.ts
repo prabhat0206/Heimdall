@@ -27,7 +27,7 @@ export interface CodeAnalysis {
 }
 
 export interface ReviewComments {
-  approved: boolean;
+  verdict: 'approved' | 'rejected' | 'changes_needed' | 'concern';
   criticalIssues: Issue[];
   warnings: Issue[];
   suggestions: Issue[];
@@ -39,7 +39,7 @@ export interface ReviewResult {
   url: string;
   title: string;
   summary: string;
-  approved: boolean;
+  verdict: 'approved' | 'rejected' | 'changes_needed' | 'concern';
   issuesCount: number;
   filesChanged: number;
   keyFindings: Issue[];
