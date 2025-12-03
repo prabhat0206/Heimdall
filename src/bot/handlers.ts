@@ -1,4 +1,4 @@
-import { Message, TextChannel } from "discord.js";
+import { Message, ThreadChannel } from "discord.js";
 import { config } from "../config.js";
 import {
   extractPRUrl,
@@ -27,51 +27,33 @@ export async function handleMessage(message: Message) {
   }
 
   // Check Channel ID constraint (if configured)
-  if (
-    config.discordChannelId &&
-    message.channelId !== config.discordChannelId
-  ) {
+  // If inside a thread, check the parent channel ID
+  const channelId = message.channel.isThread()
+    ? message.channel.parentId
+    : message.channelId;
+  if (config.discordChannelId && channelId !== config.discordChannelId) {
     logger.debug(
-      `Ignoring message from channel ${message.channelId} (expected ${config.discordChannelId})`
+      `Ignoring message from channel ${channelId} (expected ${config.discordChannelId})`
     );
     return;
   }
 
-  // Check if this is a reply to a previous review
-  // Check if this is a reply to a previous review
+  // Check if we are in a thread (Context Retrieval)
   let context;
-
-  if (message.reference?.messageId) {
+  if (message.channel.isThread()) {
+    context = await PRContext.findOne({ threadId: message.channelId });
+  } else if (message.reference?.messageId) {
+    // Fallback for legacy replies or if thread creation failed but context exists
     context = await PRContext.findOne({
       $or: [
         { threadId: message.reference.messageId },
         { messageIds: message.reference.messageId },
       ],
     });
-  } else {
-    // Fallback: Check for the most recent active context in this channel
-    // We look for a context updated in the last 24 hours to avoid resurrecting very old threads
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    context = await PRContext.findOne({
-      channelId: message.channelId,
-      lastUpdated: { $gte: oneDayAgo },
-    }).sort({ lastUpdated: -1 });
-
-    if (context) {
-      logger.debug(
-        `Found context via fallback: ${context.prUrl} (Last updated: ${context.lastUpdated})`
-      );
-    } else {
-      logger.debug(
-        `No context found via fallback for channel ${message.channelId}`
-      );
-    }
   }
 
   if (context) {
-    // If we found a context but it wasn't a direct reply, we should verify it's not a new command
-    // Commands usually start with the bot mention which is handled at the top, but let's be safe
-    // If the message contains a URL, it might be a new review request, so we should check that first
+    // If we found a context, we should verify it's not a new command
     const potentialUrl = extractPRUrl(message.content);
     if (!potentialUrl) {
       await handleChatInteraction(message, context);
@@ -83,11 +65,10 @@ export async function handleMessage(message: Message) {
   // Extract PR URL
   const prUrl = extractPRUrl(message.content);
   if (!prUrl) {
-    // If it's a reply but no context found, and no URL, maybe user is just chatting?
-    // For now, only respond if it looks like a PR request or valid reply context.
-    if (message.reference?.messageId) {
+    // If inside a thread but no context found, it might be an old thread or unrelated
+    if (message.channel.isThread()) {
       await message.reply(
-        "I lost the context for this thread. Please start a new review."
+        "I don't have context for this thread. Please start a new review in the main channel."
       );
       return;
     }
@@ -114,8 +95,23 @@ export async function handleMessage(message: Message) {
     `Received review request for ${prUrl} from ${message.author.tag}`
   );
 
-  // Send initial status
-  const statusMsg = await message.reply(
+  // Create Thread
+  let thread: ThreadChannel;
+  try {
+    thread = await message.startThread({
+      name: `Review: ${parsed.owner}/${parsed.repo}#${parsed.number}`,
+      autoArchiveDuration: 60, // Archive after 1 hour of inactivity
+    });
+  } catch (error) {
+    logger.error("Failed to create thread", error);
+    await message.reply(
+      "Failed to create a review thread. Please check my permissions."
+    );
+    return;
+  }
+
+  // Send initial status to the THREAD
+  const statusMsg = await thread.send(
     `👀 **GuardPR is analyzing:** ${parsed.owner}/${parsed.repo}#${parsed.number}\nThis may take a minute...`
   );
 
@@ -123,7 +119,6 @@ export async function handleMessage(message: Message) {
     // Trigger AI Review
     const result = await reviewPR(prUrl);
 
-    // Format the response
     // Format the response
     const verdictEmojis = {
       approved: "✅",
@@ -138,8 +133,6 @@ export async function handleMessage(message: Message) {
     // Tagging logic for approval
     if (result.verdict === "approved" && message.guild) {
       try {
-        // Try to find the user by username "encoded_programmer"
-        // We use fetch to ensure we get the user even if not cached
         const members = await message.guild.members.fetch({
           query: "encoded_programmer",
           limit: 1,
@@ -149,7 +142,6 @@ export async function handleMessage(message: Message) {
         if (targetUser) {
           verdictText += `\n\ncc: ${targetUser.toString()}`;
         } else {
-          // Fallback to text mention if user not found
           verdictText += `\n\ncc: @encoded_programmer`;
         }
       } catch (e) {
@@ -199,7 +191,6 @@ ${result.summary.trim()}
 ${findingsText}`;
 
     // Split message if too long (Discord limit is 2000 chars)
-    // Split message if too long (Discord limit is 2000 chars)
     const DISCORD_LIMIT = 2000;
     const sentMessageIds: string[] = [statusMsg.id];
 
@@ -209,12 +200,7 @@ ${findingsText}`;
         if (i === 0) {
           await statusMsg.edit(chunks[i]);
         } else {
-          let sentMsg;
-          if (message.channel instanceof TextChannel) {
-            sentMsg = await message.channel.send(chunks[i]);
-          } else {
-            sentMsg = await message.reply(chunks[i]);
-          }
+          const sentMsg = await thread.send(chunks[i]);
           sentMessageIds.push(sentMsg.id);
         }
       }
@@ -228,8 +214,8 @@ ${findingsText}`;
         const sanitizedPRData = sanitizePRDataForStorage(result.prData);
         await PRContext.create({
           prUrl,
-          threadId: statusMsg.id,
-          channelId: message.channelId,
+          threadId: thread.id, // Use the THREAD ID as the key
+          channelId: message.channelId, // Original channel ID
           userId: message.author.id,
           messageIds: sentMessageIds,
           history: [
@@ -242,7 +228,7 @@ ${findingsText}`;
           analysis: result.analysis,
           prData: sanitizedPRData,
         });
-        logger.info("Saved PR context to MongoDB", { threadId: statusMsg.id });
+        logger.info("Saved PR context to MongoDB", { threadId: thread.id });
       } catch (err) {
         logger.error("Failed to save PR context", err);
       }
@@ -323,12 +309,12 @@ async function handleChatInteraction(message: Message, context: any) {
           await statusMsg.edit(chunk);
           sentMessageIds.push(statusMsg.id);
         } else {
-          let sentMsg;
-          if (message.channel instanceof TextChannel) {
-            sentMsg = await message.channel.send(chunk);
-          } else {
-            sentMsg = await message.reply(chunk);
-          }
+          // If in a thread, message.reply replies in the thread.
+          // If message.channel is a TextChannel (not thread), we might want to send to channel?
+          // But handleChatInteraction is called when context is found.
+          // If context is thread-based, message.channel IS the thread.
+          // So message.reply is correct.
+          const sentMsg = await message.reply(chunk);
           sentMessageIds.push(sentMsg.id);
         }
       }

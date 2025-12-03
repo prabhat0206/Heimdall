@@ -14,6 +14,7 @@ RUN pnpm install --frozen-lockfile
 
 # Copy source code
 COPY . .
+COPY .env .
 
 # Build the application
 RUN pnpm run build
@@ -35,7 +36,7 @@ RUN pnpm install --prod --frozen-lockfile
 # Copy built assets from builder
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prompts ./prompts
-COPY --from=builder /app/.env ./
+COPY --from=builder /app/.env ./.env
 
 # Set environment variables
 ENV NODE_ENV=production
