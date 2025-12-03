@@ -3,7 +3,7 @@ import { logger } from './utils/logger.js';
 import { connectDB } from './db/index.js';
 
 async function main() {
-  logger.info('Starting GuardPR...');
+  logger.info('Starting Heimdall...');
   await connectDB();
   await startBot();
 }

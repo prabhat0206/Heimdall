@@ -10,6 +10,7 @@ import { logger } from "../utils/logger.js";
 import { PRContext } from "../db/models/Context.js";
 import { handleChat } from "../ai/chat.js";
 import { splitMessage } from "../utils/discord.js";
+import { formatTeamLeadHandover } from "../utils/handover.js";
 
 export async function handleMessage(message: Message) {
   // Ignore bots
@@ -112,11 +113,19 @@ export async function handleMessage(message: Message) {
 
   // Send initial status to the THREAD
   const statusMsg = await thread.send(
-    `👀 **GuardPR is analyzing:** ${parsed.owner}/${parsed.repo}#${parsed.number}\nThis may take a minute...`
+    `🛡️ **Heimdall is analyzing:** ${parsed.owner}/${parsed.repo}#${parsed.number}\nThis may take a moment...`
   );
 
   try {
-    // Trigger AI Review
+    // Check if user is team lead
+    const isTeamLead =
+      message.author.username.toLowerCase() ===
+      config.teamLeadUsername.toLowerCase();
+
+    logger.info(
+      `Team Lead Check: ${message.author.username} (Is Lead: ${isTeamLead})`
+    );
+
     const result = await reviewPR(prUrl);
 
     // Format the response
@@ -129,28 +138,6 @@ export async function handleMessage(message: Message) {
     const emoji = verdictEmojis[result.verdict] || "❓";
 
     let verdictText = `**Verdict:** ${emoji} ${result.verdict.replace("_", " ").toUpperCase()}`;
-
-    // Tagging logic for approval
-    if (result.verdict === "approved" && message.guild) {
-      try {
-        const members = await message.guild.members.fetch({
-          query: "encoded_programmer",
-          limit: 1,
-        });
-        const targetUser = members.first();
-
-        if (targetUser) {
-          verdictText += `\n\ncc: ${targetUser.toString()}`;
-        } else {
-          verdictText += `\n\ncc: @encoded_programmer`;
-        }
-      } catch (e) {
-        logger.error("Failed to tag user", e);
-        verdictText += `\n\ncc: @encoded_programmer`;
-      }
-    } else if (result.verdict === "approved") {
-      verdictText += `\n\ncc: @encoded_programmer`;
-    }
 
     // Group issues by severity
     const criticals = result.keyFindings.filter(
@@ -187,12 +174,46 @@ export async function handleMessage(message: Message) {
 
     if (!findingsText) findingsText = "✅ No major issues found.";
 
-    const summary = `### 📝 Summary
+    let summary = `### 📝 Summary
 ${verdictText}
 
 ${result.summary.trim()}
 
 ${findingsText}`;
+
+    // Add handover message for approved PRs
+    if (result.verdict === "approved") {
+      let teamLeadMention = `@${config.teamLeadUsername}`;
+
+      if (message.guild) {
+        try {
+          const members = await message.guild.members.fetch({
+            query: config.teamLeadUsername,
+            limit: 1,
+          });
+          const targetUser = members.first();
+
+          if (targetUser) {
+            teamLeadMention = targetUser.toString();
+          }
+        } catch (e) {
+          logger.error("Failed to fetch team lead user", e);
+        }
+      }
+
+      const handoverMessage = formatTeamLeadHandover({
+        prUrl: result.url,
+        prTitle: result.title,
+        filesChanged: result.filesChanged,
+        additions: result.prData.additions,
+        deletions: result.prData.deletions,
+        issuesCount: result.issuesCount,
+        hasNoIssues: result.keyFindings.length === 0,
+        teamLeadMention,
+      });
+
+      summary += handoverMessage;
+    }
 
     // Split message if too long (Discord limit is 2000 chars)
     const DISCORD_LIMIT = 2000;
@@ -264,6 +285,29 @@ function sanitizePRDataForStorage(prData: any): any {
   return sanitized;
 }
 
+function countIssuesFromAnalysis(analysis: any): number {
+  if (!analysis) return 0;
+
+  let count = 0;
+  const issueCategories = [
+    'securityIssues',
+    'performanceIssues',
+    'styleIssues',
+    'logicIssues',
+    'architectureIssues',
+    'testingIssues',
+    'errorHandlingIssues',
+  ];
+
+  for (const category of issueCategories) {
+    if (Array.isArray(analysis[category])) {
+      count += analysis[category].length;
+    }
+  }
+
+  return count;
+}
+
 async function handleChatInteraction(message: Message, context: any) {
   const statusMsg = await message.reply("Thinking...");
 
@@ -271,35 +315,58 @@ async function handleChatInteraction(message: Message, context: any) {
     // Remove bot mention from content
     const userMessage = message.content.replace(/<@!?[0-9]+>/g, "").trim();
 
+    // Check if user is team lead
+    const isTeamLead =
+      message.author.username.toLowerCase() ===
+      config.teamLeadUsername.toLowerCase();
+    logger.info(
+      `Chat Team Lead Check: ${message.author.username} (Is Lead: ${isTeamLead})`
+    );
+
     const { response, updatedContext, verdict } = await handleChat(
       context,
-      userMessage
+      userMessage,
+      isTeamLead,
+      message.author.id
     );
 
     // Save updated context
     await updatedContext.save();
 
     let finalResponse = response;
-    // Tagging logic for re-review approval
-    if (verdict === "approved" && message.guild) {
-      try {
-        const members = await message.guild.members.fetch({
-          query: "encoded_programmer",
-          limit: 1,
-        });
-        const targetUser = members.first();
 
-        if (targetUser) {
-          finalResponse += `\n\ncc: ${targetUser.toString()}`;
-        } else {
-          finalResponse += `\n\ncc: @encoded_programmer`;
+    // Add handover message for approved PRs
+    if (verdict === "approved") {
+      let teamLeadMention = `@${config.teamLeadUsername}`;
+
+      if (message.guild) {
+        try {
+          const members = await message.guild.members.fetch({
+            query: config.teamLeadUsername,
+            limit: 1,
+          });
+          const targetUser = members.first();
+
+          if (targetUser) {
+            teamLeadMention = targetUser.toString();
+          }
+        } catch (e) {
+          logger.error("Failed to fetch team lead user in chat", e);
         }
-      } catch (e) {
-        logger.error("Failed to tag user in chat", e);
-        finalResponse += `\n\ncc: @encoded_programmer`;
       }
-    } else if (verdict === "approved") {
-      finalResponse += `\n\ncc: @encoded_programmer`;
+
+      const handoverMessage = formatTeamLeadHandover({
+        prUrl: context.prUrl,
+        prTitle: context.prData?.title || "N/A",
+        filesChanged: context.prData?.changedFiles || 0,
+        additions: context.prData?.additions || 0,
+        deletions: context.prData?.deletions || 0,
+        issuesCount: countIssuesFromAnalysis(context.analysis),
+        hasNoIssues: countIssuesFromAnalysis(context.analysis) === 0,
+        teamLeadMention,
+      });
+
+      finalResponse += handoverMessage;
     }
 
     // Send response

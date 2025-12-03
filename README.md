@@ -1,10 +1,10 @@
-# GitHub PR Review Bot
+# Heimdall - AI Code Review Bot
 
-AI-powered Discord bot that reviews GitHub Pull Requests using LangGraph and LLMs.
+Your vigilant code guardian. Heimdall watches over your pull requests with AI-powered insights, protecting your codebase from threats.
 
 ## Features
 
-- 🤖 Simple command: `@BotName review <github-pr-url>`
+- 🛡️ Simple command: `@Heimdall review <github-pr-url>`
 - 🔍 AI-powered code analysis using LangGraph
 - 📊 Structured review with security, performance, and style checks
 - 💬 Beautiful Discord embeds with review results
@@ -58,10 +58,10 @@ npm start
 In any Discord channel where the bot is present:
 
 ```
-@ReviewBot review https://github.com/owner/repo/pull/123
+@Heimdall review https://github.com/owner/repo/pull/123
 ```
 
-The bot will:
+Heimdall will:
 1. Fetch the PR data from GitHub
 2. Analyze the code changes with AI
 3. Generate a detailed review

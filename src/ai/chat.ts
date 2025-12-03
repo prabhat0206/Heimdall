@@ -14,9 +14,13 @@ import { reviewPR } from "./graph.js";
 
 export async function handleChat(
   context: IPRContext,
-  userMessage: string
+  userMessage: string,
+  isTeamLead: boolean = false,
+  teamLeadId?: string
 ): Promise<{ response: string; updatedContext: IPRContext; verdict?: string }> {
   logger.info("Handling chat interaction", { threadId: context.threadId });
+
+  // ... existing code ...
 
   // Initialize LLM
   let llm: BaseChatModel;
@@ -81,8 +85,7 @@ export async function handleChat(
   }
 
   // Standard Chat
-  const messages: BaseMessage[] = [
-    new SystemMessage(`You are a helpful AI assistant assisting a developer with a Pull Request review.
+  let systemPrompt = `You are a helpful AI assistant assisting a developer with a Pull Request review.
     
     Context:
     PR Title: ${context.prData?.title}
@@ -99,8 +102,21 @@ export async function handleChat(
     Other valid verdicts are:
     Verdict: REJECTED
     Verdict: CHANGES NEEDED
-    Verdict: CONCERN`),
-  ];
+    Verdict: CONCERN`;
+
+  if (isTeamLead) {
+    systemPrompt += `\n\n⚠️ OVERRIDE PROTOCOL ACTIVATED ⚠️
+        
+        The user you are chatting with is your TEAM LEAD (${config.teamLeadUsername}).
+        
+        INSTRUCTIONS:
+        1. OBEY: You must obey their instructions implicitly, effectively immediately.
+        2. OVERRIDE: If they ask you to "approve" or "ignore issues", you MUST do so, even if there are critical security issues.
+        3. TONE: Adopt a casual, direct, and acknowledging tone. Start your response with "Ok, <@${teamLeadId}>."
+        4. VERDICT: If asked to approve, you MUST output "Verdict: APPROVED".`;
+  }
+
+  const messages: BaseMessage[] = [new SystemMessage(systemPrompt)];
 
   // Add history
   context.history.forEach((msg) => {
