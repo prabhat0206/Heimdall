@@ -1,4 +1,4 @@
-import { PRData } from '../github/types.js';
+import { PRData } from "../github/types.js";
 
 export interface ReviewState {
   prUrl: string;
@@ -9,12 +9,13 @@ export interface ReviewState {
 }
 
 export interface Issue {
-  severity: 'critical' | 'warning' | 'suggestion' | 'info';
+  severity: "critical" | "warning" | "suggestion" | "info";
   category: string;
   file?: string;
   line?: number;
   message: string;
   suggestion?: string;
+  codeFix?: string;
 }
 
 export interface CodeAnalysis {
@@ -22,12 +23,15 @@ export interface CodeAnalysis {
   performanceIssues: Issue[];
   styleIssues: Issue[];
   logicIssues: Issue[];
-  complexity: 'low' | 'medium' | 'high';
+  architectureIssues: Issue[];
+  testingIssues: Issue[];
+  errorHandlingIssues: Issue[];
+  complexity: "low" | "medium" | "high";
   overallScore: number; // 0-100
 }
 
 export interface ReviewComments {
-  verdict: 'approved' | 'rejected' | 'changes_needed' | 'concern';
+  verdict: "approved" | "rejected" | "changes_needed" | "concern";
   criticalIssues: Issue[];
   warnings: Issue[];
   suggestions: Issue[];
@@ -39,7 +43,7 @@ export interface ReviewResult {
   url: string;
   title: string;
   summary: string;
-  verdict: 'approved' | 'rejected' | 'changes_needed' | 'concern';
+  verdict: "approved" | "rejected" | "changes_needed" | "concern";
   issuesCount: number;
   filesChanged: number;
   keyFindings: Issue[];

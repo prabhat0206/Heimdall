@@ -14,7 +14,7 @@ Based on the code analysis, generate a constructive code review.
 
 ## Your Task
 
-Generate a comprehensive code review that includes:
+Generate a concise, point-wise code review that includes:
 
 1. **Verdict**: Choose one of the following:
    - `approved`: PR is good to go. No critical issues, minor warnings only.
@@ -22,15 +22,15 @@ Generate a comprehensive code review that includes:
    - `changes_needed`: PR needs fixes for critical issues or important warnings.
    - `concern`: PR has ambiguous items requiring clarification or non-blocking concerns.
 
-2. **Critical Issues**: Must be fixed before merging
+2. **Critical Issues**: Must be fixed before merging. Keep descriptions short and actionable. Include a `codeFix` if the fix is short (1-3 lines).
 
-3. **Warnings**: Important issues that should be addressed
+3. **Warnings**: Important issues that should be addressed. Keep descriptions short. Include a `codeFix` if applicable.
 
-4. **Suggestions**: Nice-to-have improvements
+4. **Suggestions**: Minor issues, nitpicks, style improvements, and non-blocking suggestions. Group all minor items here.
 
-5. **Positives**: Good practices observed in the code
+5. **Positives**: Good practices observed in the code.
 
-6. **Overall Feedback**: Summary paragraph
+6. **Overall Feedback**: A single concise paragraph summarizing the review.
 
 ## Response Format
 
@@ -46,7 +46,8 @@ Respond with a valid JSON object (no markdown, just JSON):
       "file": "path/to/file.ts",
       "line": 42,
       "message": "SQL injection vulnerability in user query",
-      "suggestion": "Use parameterized queries or an ORM"
+      "suggestion": "Use parameterized queries or an ORM",
+      "codeFix": "const user = await db.users.find({ id: userId });"
     }
   ],
   "warnings": [],

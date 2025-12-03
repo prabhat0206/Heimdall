@@ -168,7 +168,11 @@ export async function handleMessage(message: Message) {
         i.file && i.file !== "N/A"
           ? ` \`[${i.file}${i.line ? `:${i.line}` : ""}]\``
           : "";
-      return `**${idx}.** ${i.message.trim()}${fileInfo}`;
+      let text = `**${idx}.** ${i.message.trim()}${fileInfo}`;
+      if (i.codeFix) {
+        text += `\n\`\`\`ts\n${i.codeFix}\n\`\`\``;
+      }
+      return text;
     };
 
     if (criticals.length > 0) {
@@ -178,7 +182,7 @@ export async function handleMessage(message: Message) {
       findingsText += `\n### 🟠 Warnings\n${warnings.map((i, idx) => formatIssue(i, idx + 1)).join("\n")}`;
     }
     if (suggestions.length > 0) {
-      findingsText += `\n### 🔵 Suggestions\n${suggestions.map((i, idx) => formatIssue(i, idx + 1)).join("\n")}`;
+      findingsText += `\n### 🔵 Minor Issues & Suggestions\n${suggestions.map((i, idx) => formatIssue(i, idx + 1)).join("\n")}`;
     }
 
     if (!findingsText) findingsText = "✅ No major issues found.";
