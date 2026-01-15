@@ -1,119 +1,91 @@
-# Heimdall - AI Code Review Bot
+# 🛡️ Heimdall - The AI Code Guardian
 
-Your vigilant code guardian. Heimdall watches over your pull requests with AI-powered insights, protecting your codebase from threats.
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-green)
 
-## Features
+**Heimdall** is an intelligent, AI-powered GitHub Pull Request review bot for Discord. Built with **LangGraph** and **LangChain**, it acts as an autonomous agent that fetches, analyzes, and provides deep insights into your code changes directly within your Discord workflow.
 
-- 🛡️ Simple command: `@Heimdall review <github-pr-url>`
-- 🔍 AI-powered code analysis using LangGraph
-- 📊 Structured review with security, performance, and style checks
-- 💬 Beautiful Discord embeds with review results
-- 🚀 No database required - fully stateless
+## 🚀 Features
 
-## Quick Start
+- **🤖 Autonomous Analysis**: Goes beyond linting. Uses LLMs (OpenAI, Anthropic, Gemini) to understand context, find logic errors, and suggest architectural improvements.
+- **💬 Interactive Discussions**: Starts a dedicated Discord thread for each PR. You can **chat with the bot** to ask follow-up questions about its review.
+- **🔄 Team Lead Handover**: Automatically detects when a PR is approved and generates a structured "Handover" packet for your Team Lead to facilitate final merge approval.
+- **🔒 Stateful Context**: Remembers the context of the PR and the conversation history, allowing for natural, multi-turn interactions.
+- **🏢 Organization Control**: Can be configured to only review PRs from a specific GitHub organization for security.
 
-### 1. Prerequisites
+## 🛠️ Quick Start
+
+### Prerequisites
 
 - Node.js 20+
-- Discord Bot Token
+- Discord Bot Token (with Message Content Intent)
 - GitHub Personal Access Token
-- OpenAI or Anthropic API Key
+- OpenAI / Anthropic / Google Gemini API Key
+- MongoDB (for connection string)
 
-### 2. Installation
+### Installation
 
-```bash
-# Install dependencies
-npm install
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/yourusername/heimdall.git
+   cd heimdall
+   ```
 
-# Copy environment variables
-cp .env.example .env
-# Edit .env with your tokens
-```
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-### 3. Configuration
+3. **Configure Environment**
+   ```bash
+   cp .env.example .env
+   ```
+   Edit `.env` and fill in your details:
+   ```env
+   DISCORD_TOKEN=your_token
+   GITHUB_TOKEN=your_token
+   OPENAI_API_KEY=sk-...
+   TEAM_LEAD_USERNAME=admin  # IMPORTANT: The Discord username (not display name) of the person to tag for final approvals
+   ```
 
-Create a `.env` file with:
+4. **Build and Run**
+   ```bash
+   npm run build
+   npm start
+   ```
 
-```bash
-DISCORD_TOKEN=your_discord_bot_token
-GITHUB_TOKEN=ghp_your_github_token
-OPENAI_API_KEY=sk_your_openai_key
-LLM_PROVIDER=openai
-LLM_MODEL=gpt-4-turbo-preview
-```
+   *For development:*
+   ```bash
+   npm run dev
+   ```
 
-### 4. Run
+## 📖 Usage
 
-```bash
-# Development mode with hot reload
-npm run dev
+Invitation Heimdall to your server and ensure it has permissions to **Read Messages**, **Send Messages**, **Create Public Threads**, and **Embed Links**.
 
-# Production build
-npm run build
-npm start
-```
-
-## Usage
-
-In any Discord channel where the bot is present:
+To review a PR, simply mention the bot with the link:
 
 ```
 @Heimdall review https://github.com/owner/repo/pull/123
 ```
 
 Heimdall will:
-1. Fetch the PR data from GitHub
-2. Analyze the code changes with AI
-3. Generate a detailed review
-4. Reply with a formatted embed
+1.  Create a new thread.
+2.  Analyze the PR.
+3.  Post a detailed review.
+4.  If approved, tag the configured Team Lead for handover.
 
-## Setup Discord Bot
+## 🤝 Contributing
 
-1. Go to [Discord Developer Portal](https://discord.com/developers/applications)
-2. Create New Application
-3. Go to Bot section → Add Bot
-4. Enable "Message Content Intent" under Privileged Gateway Intents
-5. Copy the bot token
-6. Generate invite URL:
-   - OAuth2 → URL Generator
-   - Scopes: `bot`
-   - Permissions: `Send Messages`, `Read Message History`, `Embed Links`
-7. Invite bot to your server
+Contributions are welcome! Please feel free to submit a Pull Request.
 
-## Setup GitHub Token
+1.  Fork the Project
+2.  Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
+3.  Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
+4.  Push to the Branch (`git push origin feature/AmazingFeature`)
+5.  Open a Pull Request
 
-1. Go to GitHub Settings → Developer Settings → Personal Access Tokens
-2. Generate new token (classic)
-3. Select scopes:
-   - `repo` (for private repos)
-   - `public_repo` (for public repos only)
-4. Copy token
+## 📄 License
 
-## Project Structure
-
-```
-pr-review-bot/
-├── src/
-│   ├── index.ts              # Entry point
-│   ├── config.ts             # Configuration
-│   ├── bot/                  # Discord bot logic
-│   ├── github/               # GitHub API integration
-│   ├── ai/                   # LangGraph workflow
-│   │   ├── graph.ts          # Main workflow
-│   │   └── agents/           # AI agents
-│   └── utils/                # Utilities
-├── prompts/                  # LLM prompt templates
-└── package.json
-```
-
-## Tech Stack
-
-- **Discord.js** - Discord bot framework
-- **Octokit** - GitHub API client
-- **LangGraph** - AI workflow orchestration
-- **LangChain** - LLM integration
-- **TypeScript** - Type safety
-
-## License
-
-MIT
+Distributed under the MIT License. See `LICENSE` for more information.
