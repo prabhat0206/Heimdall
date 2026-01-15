@@ -17,7 +17,7 @@ const configSchema = z.object({
   targetOrganization: z.string().optional(),
   logLevel: z.enum(["debug", "info", "warn", "error"]).default("info"),
   mongoUri: z.string().optional(),
-  teamLeadUsername: z.string().default("encoded_programmer"),
+  teamLeadUsername: z.string().min(1, "TEAM_LEAD_USERNAME is required"),
 });
 
 export type Config = z.infer<typeof configSchema>;
