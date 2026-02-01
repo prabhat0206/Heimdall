@@ -9,6 +9,7 @@ import { reviewPR } from "../ai/graph.js";
 import { logger } from "../utils/logger.js";
 import { PRContext } from "../db/models/Context.js";
 import { handleChat } from "../ai/chat.js";
+import { handleGenericChat } from "../ai/genericChat.js";
 import { splitMessage } from "../utils/discord.js";
 import { formatTeamLeadHandover } from "../utils/handover.js";
 
@@ -74,7 +75,30 @@ export async function handleMessage(message: Message) {
       return;
     }
 
-    await message.reply("Please provide a valid GitHub PR URL.");
+    // Handle generic chat (fallback)
+    const statusMsg = await message.reply("Thinking...");
+    try {
+      const response = await handleGenericChat(
+        message.content.replace(/<@!?[0-9]+>/g, "").trim(),
+        message.author.id
+      );
+      
+      if (response.length > 2000) {
+        const chunks = splitMessage(response, 2000);
+        for (let i = 0; i < chunks.length; i++) {
+          if (i === 0) {
+            await statusMsg.edit(chunks[i]);
+          } else {
+            await (message.channel as any).send(chunks[i]);
+          }
+        }
+      } else {
+        await statusMsg.edit(response);
+      }
+    } catch (error) {
+      logger.error("Error handling generic chat", error);
+      await statusMsg.edit("Sorry, I encountered an error while processing your request.");
+    }
     return;
   }
 
